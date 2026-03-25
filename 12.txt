@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>GNU AI 로드맵 - 경상국립대학교 전공 전체</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+    <style>
+        :root { --gnu-blue: #004094; --gnu-light: #f0f4f8; --accent: #e63946; }
+        body { font-family: 'Pretendard', sans-serif; margin: 0; display: flex; height: 100vh; overflow: hidden; background: #f8f9fa; }
+        
+        /* 1단계: 단과대학 사이드바 */
+        #sidebar { width: 320px; background: white; border-right: 1px solid #ddd; display: flex; flex-direction: column; z-index: 10; box-shadow: 2px 0 10px rgba(0,0,0,0.05); }
+        .sidebar-header { padding: 25px 20px; border-bottom: 3px solid var(--gnu-blue); background: #fff; }
+        .sidebar-header h1 { font-size: 1.1rem; margin: 0; color: var(--gnu-blue); line-height: 1.4; }
+        #category-list { flex: 1; overflow-y: auto; padding: 10px; background: #fdfdfd; }
+        .college-btn { width: 100%; padding: 10px 15px; margin-bottom: 4px; border: 1px solid #eee; border-radius: 6px; background: white; text-align: left; cursor: pointer; transition: 0.2s; font-size: 0.85rem; color: #444; }
+        .college-btn:hover { background: var(--gnu-light); border-color: var(--gnu-blue); }
+        .college-btn.active { background: var(--gnu-blue); color: white; font-weight: 600; border-color: var(--gnu-blue); }
+
+        /* 메인 캔버스 영역 */
+        #main { flex: 1; position: relative; display: flex; flex-direction: column; background: #fff; }
+        canvas { flex: 1; cursor: default; }
+        
+        /* 3단계: 정책 팝업창 */
+        #policy-overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 480px; background: white; border-radius: 20px; padding: 30px; box-shadow: 0 25px 60px rgba(0,0,0,0.25); border-top: 12px solid var(--gnu-blue); display: none; z-index: 100; animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes popIn { from { opacity: 0; transform: translate(-50%, -40%) scale(0.9); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+        #policy-overlay h2 { margin-top: 0; color: var(--gnu-blue); font-size: 1.3rem; border-bottom: 1px solid #eee; padding-bottom: 15px; }
+        .topic-label { color: var(--accent); font-weight: 800; display: block; margin: 15px 0 8px 0; font-size: 1rem; }
+        .content-box { line-height: 1.7; color: #333; margin-bottom: 25px; background: #f4f6f9; padding: 18px; border-radius: 12px; font-size: 0.92rem; }
+        .page-badge { background: #444; color: white; padding: 5px 12px; border-radius: 6px; font-size: 0.8rem; font-weight: bold; float: right; }
+        .close-btn { background: var(--gnu-blue); color: white; border: none; padding: 12px; border-radius: 8px; cursor: pointer; font-weight: 600; width: 100%; transition: 0.2s; }
+        .close-btn:hover { background: #003375; }
+        
+        #guide-text { position: absolute; top: 20px; left: 20px; background: rgba(0,64,148,0.8); color: white; padding: 10px 20px; border-radius: 25px; font-size: 0.85rem; font-weight: 500; }
+    </style>
+</head>
+<body>
+
+<div id="sidebar">
+    <div class="sidebar-header">
+        <h1>GNU 전공별 AI 로드맵</h1>
+        <p style="font-size:0.75rem; color:#666; margin:5px 0 0;">대한민국 인공지능 행동계획(2026-2028)</p>
+    </div>
+    <div id="category-list"></div>
+</div>
+
+<div id="main">
+    <div id="guide-text">좌측 단과대 선택 후, 학과 노드를 클릭해 보세요.</div>
+    <canvas id="canvas"></canvas>
+    
+    <div id="policy-overlay">
+        <h2 id="view-dept">학과명</h2>
+        <span class="topic-label" id="view-topic">핵심 전략</span>
+        <div class="content-box" id="view-summary">내용</div>
+        <div style="overflow: hidden; margin-bottom: 20px;">
+            <span class="page-badge">행동계획 PDF p.<span id="view-page">0</span></span>
+        </div>
+        <button class="close-btn" onclick="closeOverlay()">닫기</button>
+    </div>
+</div>
+
+<script>
+    // 나무위키 기반 GNU 16개 단과대 및 전체 학과 데이터 + PDF 매칭
+    const gnuFullDB = {
+        "인문대학": { color: "#673AB7", depts: ["국어국문학과", "독어독문학과", "러시아학과", "불어불문학과", "사학과", "영어영문학부", "중어중문학과", "철학과", "한문학과", "민속예술무용학과"], topic: "K-컬처 AI 및 한국어 LLM 고도화", summary: "한국어 고유 맥락을 이해하는 고품질 데이터 정제 및 문화 콘텐츠 AI 창작 지원", page: 140 },
+        "사회과학대학": { color: "#3F51B5", depts: ["경제학부", "사회복지학부", "사회학과", "심리학과", "정치외교학과", "행정학과", "아동가족학과", "미디어커뮤니케이션학과"], topic: "AI 기본사회 안전망 및 윤리 정립", summary: "AI를 활용한 복지 사각지대 해소 및 AI 윤리 교육 서비스 전국 확대", page: 155 },
+        "자연과학대학": { color: "#4CAF50", depts: ["생명과학부", "수학물리학부", "식품영양학과", "의류학과", "정보통계학과", "지질과학과", "화학과", "항노화신소재과학과", "제약공학과"], topic: "AI 기반 기초과학 난제 해결", summary: "바이오·신소재 연구 가속화를 위한 AI 시뮬레이션 및 국가 연구 데이터 플랫폼 연계", page: 188 },
+        "경영대학": { color: "#FF9800", depts: ["경영학부", "경영정보학과", "국제통상학과", "회계세무학부", "산업경영학과", "스마트유통물류학과"], topic: "기업 AI 전환(AX) 및 유통 지능화", summary: "중소기업 AX 컨설팅 지원 및 데이터 기반 스마트 물류 시스템 고도화", page: 65 },
+        "공과대학": { color: "#607D8B", depts: ["건축공학부", "도시공학과", "토목공학과", "기계공학부", "나노신소재공학부", "산업시스템공학부", "건축학과", "화학공학과", "미래자동차공학과", "에너지공학과"], topic: "AI 자율 제조 및 스마트 시티 인프라", summary: "제조 전 공정의 AI 도입(K-제조 2030) 및 SOC 시설물 지능형 관리", page: 42 },
+        "IT공과대학": { color: "#2196F3", depts: ["컴퓨터공학과", "소프트웨어공학과", "AI정보공학과", "반도체공학과", "전기공학과", "전자공학부", "제어로봇공학과", "메카트로닉스공학부"], topic: "AI 고속도로 및 국가 핵심 인프라", summary: "범용 AI(AGI) 핵심기술 확보 및 고성능 컴퓨팅(GPU) 자원 확충", page: 25 },
+        "우주항공대학": { color: "#E91E63", depts: ["항공우주공학부"], topic: "지능형 방산 및 우주 모빌리티", summary: "AI 기반 우주 자산 관리 및 지능형 유무인 복합전투체계 개발", page: 132 },
+        "농업생명과학대학": { color: "#8BC34A", depts: ["식품자원경제학과", "환경산림과학부", "환경재료과학과", "농학과", "스마트농산업학과", "원예과학부", "식품공학부", "환경생명화학과", "식물의학과", "동물생명융합학부", "축산과학부", "생물산업기계공학과", "지역시스템공학과"], topic: "데이터 기반 스마트 정밀 농업", summary: "정밀 농업을 위한 데이터 플랫폼 구축 및 지능형 농기계 보급", page: 88 },
+        "법과대학": { color: "#263238", depts: ["법학과"], topic: "AI 기본법 및 글로벌 규범 선도", summary: "AI 산업 육성과 안전성을 담보하는 법적 근거 마련 및 규제 개선", page: 172 },
+        "사범대학": { color: "#00BCD4", depts: ["교육학과", "국어교육과", "역사교육과", "영어교육과", "유아교육과", "윤리교육과", "일반사회교육과", "일어교육과", "지리교육과", "물리교육과", "생물교육과", "수학교육과", "화학교육과", "미술교육과", "음악교육과", "체육교육과"], topic: "AI-Native 교육 및 디지털 혁신", summary: "AI 디지털 교과서 도입 및 맞춤형 학습 분석 서비스 제공", page: 94 },
+        "수의과대학": { color: "#795548", depts: ["수의예과", "수의학과"], topic: "지능형 동물의료 방역 체계", summary: "AI 기반 동물 질병 정밀 진단 및 인수공통 감염병 대응 시스템", page: 110 },
+        "약학대학": { color: "#9C27B0", depts: ["약학과"], topic: "AI 신약 개발 및 정밀 제약", summary: "AI 활용 후보물질 발굴 가속화 및 데이터 기반 정밀 제약 기술 연구", page: 188 },
+        "의과대학": { color: "#F44336", depts: ["의예과", "의학과"], topic: "AI 의료 서비스 및 정밀 진단", summary: "의료영상 AI 판독 지원 및 개인 맞춤형 예방 의료 체계 구축", page: 13 },
+        "간호대학": { color: "#FF4081", depts: ["간호학과"], topic: "AI 스마트 돌봄 및 시니어 헬스", summary: "비대면 건강관리 AI 솔루션 및 스마트 간호 지원 시스템 확대", page: 155 },
+        "건설환경공과대학": { color: "#FB8C00", depts: ["건설시스템공학과", "환경공학과", "인테리어재료공학과", "조경학과", "디자인비즈니스학과"], topic: "스마트 도시 안전 인프라", summary: "AI 기반 SOC 안전진단 및 지속가능한 환경 관리 시스템", page: 72 },
+        "해양과학대학": { color: "#0288D1", depts: ["해양수산경영", "해양경찰시스템", "해양생명과학", "해양식품공학", "미래산업융합", "기계시스템공학", "스마트에너지기계", "조선해양공학", "해양토목", "해양환경", "수산생명의학"], topic: "자율운항선박 및 스마트 해양수산", summary: "지능형 해양 관리 체계 및 자율운항선박 실증 인프라 구축", page: 50 },
+        "본부대학": { color: "#009688", depts: ["휴먼헬스케어학과"], topic: "AI 디지털 웰니스 서비스", summary: "개인 맞춤형 디지털 헬스케어 및 웰니스 생활 밀착 서비스", page: 110 }
+    };
+
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const list = document.getElementById('category-list');
+    let nodes = [];
+
+    function init() {
+        resize();
+        Object.keys(gnuFullDB).forEach(name => {
+            const btn = document.createElement('button');
+            btn.className = 'college-btn';
+            btn.innerText = `📁 ${name}`;
+            btn.onclick = () => selectCollege(name, btn);
+            list.appendChild(btn);
+        });
+        window.addEventListener('resize', resize);
+        canvas.addEventListener('click', handleCanvasClick);
+    }
+
+    function resize() {
+        canvas.width = canvas.offsetWidth;
+        canvas.height = canvas.offsetHeight;
+    }
+
+    function selectCollege(name, btn) {
+        document.querySelectorAll('.college-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        closeOverlay();
+        draw(name, gnuFullDB[name]);
+    }
+
+    function draw(collegeName, data) {
+        nodes = [];
+        ctx.clearRect(0,0, canvas.width, canvas.height);
+        const cx = canvas.width/2, cy = canvas.height/2;
+        const deptNames = data.depts;
+
+        // 중앙 노드
+        ctx.beginPath();
+        ctx.arc(cx, cy, 70, 0, Math.PI*2);
+        ctx.fillStyle = data.color;
+        ctx.shadowBlur = 20; ctx.shadowColor = "rgba(0,0,0,0.15)";
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "white";
+        ctx.textAlign = "center";
+        ctx.font = "bold 15px Pretendard";
+        ctx.fillText(collegeName, cx, cy+6);
+
+        // 학과 노드 배치 (원형 배열)
+        deptNames.forEach((dept, i) => {
+            const angle = (Math.PI*2 / deptNames.length) * i;
+            const dist = deptNames.length > 10 ? 280 : 220; // 학과가 많으면 더 멀리 배치
+            const dx = cx + Math.cos(angle) * dist;
+            const dy = cy + Math.sin(angle) * dist;
+
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(dx, dy);
+            ctx.strokeStyle = data.color + "44";
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(dx, dy, 45, 0, Math.PI*2);
+            ctx.fillStyle = "white";
+            ctx.fill();
+            ctx.strokeStyle = data.color;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = "#333";
+            ctx.font = "500 11px Pretendard";
+            // 긴 이름 처리
+            if(dept.length > 7) {
+                ctx.fillText(dept.substring(0,6), dx, dy-2);
+                ctx.fillText(dept.substring(6), dx, dy+12);
+            } else {
+                ctx.fillText(dept, dx, dy+5);
+            }
+
+            nodes.push({ x: dx, y: dy, r: 45, name: dept, info: data });
+        });
+    }
+
+    function handleCanvasClick(e) {
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+
+        nodes.forEach(node => {
+            const d = Math.sqrt((x-node.x)**2 + (y-node.y)**2);
+            if (d < node.r) {
+                showPolicy(node.name, node.info);
+            }
+        });
+    }
+
+    function showPolicy(dept, info) {
+        document.getElementById('policy-overlay').style.display = 'block';
+        document.getElementById('view-dept').innerText = `🎓 ${dept}`;
+        document.getElementById('view-topic').innerText = `🎯 ${info.topic}`;
+        document.getElementById('view-summary').innerText = info.summary;
+        document.getElementById('view-page').innerText = info.page;
+    }
+
+    function closeOverlay() {
+        document.getElementById('policy-overlay').style.display = 'none';
+    }
+
+    init();
+</script>
+</body>
+</html>
